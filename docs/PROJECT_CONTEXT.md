@@ -143,6 +143,20 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 잠금 방식, 예외 처리, 복구 방법 등은 아직 최종 설계로 확정하지 않았다.
 PNG 파일의 저장소 포함 여부도 확인이 필요하다.
 
+### ERD 초안
+
+2026-11-26에 `docs/erd/`의 V1·V2 PNG를 직접 열어 테이블 구성과 관계선을 확인했다.
+
+- [V1 ERD](erd/ERD_V1.png): 필수 기능 범위의 11개 테이블이다.
+  - `members`, `products`, `carts`, `cart_items`, `orders`, `order_items`, `payments`, `refunds`, `refund_items`, `point_transactions`, `webhook_events`
+- [V2 ERD](erd/ERD_V2.png): V1의 11개 테이블에 멤버십·구독 관련 6개를 추가한 전체 17개 테이블이다.
+  - 추가 테이블: `membership_grades`, `member_memberships`, `payment_methods`, `subscription_plans`, `subscriptions`, `subscription_invoices`
+- 필수 기능 설계·구현에서는 V1을 기준으로 참고하고, 도전 기능 확장에서는 V2를 함께 참고한다.
+
+두 ERD 모두 구현 전 검토용 초안이며, 최종 스키마 확정이나 DB·Entity 구현 완료를 의미하지 않는다.
+컬럼 정의, 제약조건, 관계 및 흐름도·요구사항과의 정합성은 후속 상세 검토가 필요하다.
+그림 하단에서 참조하는 `ERD_V1.md`·`ERD_V2.md`는 현재 `docs/erd/`에서 확인되지 않아, 타입 길이·정밀도와 복합 UNIQUE의 상세 내용은 확인하지 못했다.
+
 ## 8. 개발 환경 현황
 
 - Windows와 IntelliJ 사용
