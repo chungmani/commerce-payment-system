@@ -31,7 +31,7 @@
 | 불필요한 변경 | 작업과 관련 없는 파일 전체 포맷 변경은 함께 넣지 않는다. |
 
 - 와일드카드 import를 사용하지 않는다. 사용하지 않는 import는 제거한다.
-- 일반 import는 java → javax → jakarta → org → 기타 외부 라이브러리 → 프로젝트 패키지 순으로 그룹을 나눈다. 실제 사용하는 그룹만 작성한다. static import는 마지막 별도 그룹에 둔다.
+- import 순서와 그룹 구분은 별도로 강제하지 않고 IntelliJ의 Optimize Imports 설정에 따른다.
 - persistence·validation·servlet API는 현재 Spring 계열에 맞는 jakarta 패키지를 사용한다. javax.crypto 등 Java SE에서 제공하는 javax 패키지까지 기계적으로 바꾸지 않는다.
 - IntelliJ의 Reformat Code와 Optimize Imports를 사용하되 프로젝트 규칙과 다르게 자동 변경되는 설정은 먼저 맞춘다.
 - Checkstyle·Spotless 등 자동 검사 도구는 현재 설치되어 있다고 가정하지 않는다. 도입할 때 문서와 설정을 함께 추가한다.

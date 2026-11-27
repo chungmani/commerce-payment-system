@@ -119,6 +119,7 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 
 ## 6. 완료한 작업
 
+- 2026-11-27: 사용자 요청으로 CODE_CONVENTION.md의 import 순서·그룹 강제 규칙을 해제했다. 정렬은 IntelliJ Optimize Imports 설정에 맡기며, 와일드카드 import 금지·미사용 import 제거 규칙은 유지한다. 문서 diff 검사만 수행했으며 소스·IDE 설정은 변경하지 않았다.
 - IntelliJ에서 프로젝트 생성
 - GitHub 저장소 생성
 - 로컬 프로젝트에 원격 저장소 등록
