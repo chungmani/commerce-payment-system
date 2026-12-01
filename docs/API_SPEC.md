@@ -2,16 +2,16 @@
 
 작성일: 2026-11-26
 
-문서 개정: 1.1 — 취소 후 지연 승인, 환불 가능 수량, 빌링키 재등록 계약 보완
+문서 개정: 1.2 (2026-12-01) — URL 버전 제거, 공통 계약 채택, 공통 오류 코드 정의 및 중복 환불 응답 동기화
 
-ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다. URL, DTO 필드명, 공통 응답, 입력 길이와 오류 코드는 이번 명세의 설계 제안이다. 이 문서는 API가 이미 구현·실행되었다는 뜻이 아니다.
+ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다. URL, DTO 필드명, 공통 응답 필드 구조, 오류 코드·HTTP 상태 및 본문 없는 응답 규칙은 2026-12-01 프로젝트 합의로 채택했다. 입력 길이 등 11절의 나머지 미해결 정책은 별도로 결정한다. 이 문서는 API가 이미 구현·실행되었다는 뜻이 아니다.
 
 ## 1. 범위와 API 버전
 
 - V1 범위: 회원·JWT·상품·장바구니·주문·결제·환불·포인트·웹훅 23개 엔드포인트.
 - V2 추가 범위: 멤버십·요금제·결제 수단·구독 14개 엔드포인트.
-- V2는 V1을 포함하며 전체 37개다. ERD의 V1/V2는 기능 단계이므로 모든 경로는 /api/v1을 사용한다. 호환성을 깨는 API 변경이 있을 때만 별도 /api/v2를 검토한다.
-- PortOne V2는 외부 결제 제품 버전이며 우리 URL의 /api/v1과 별개다.
+- V2는 V1을 포함하며 전체 37개다. ERD의 V1/V2는 기능 단계이며 URL 버전이 아니다. 2026-12-01 합의에 따라 모든 경로는 버전 구분 없이 /api를 사용한다.
+- PortOne V2는 외부 결제 제품 버전이며 우리 URL의 /api과 별개다.
 - 로컬 Base URL: http://localhost:8080. 배포 도메인은 미정이며 웹훅 수신에는 HTTPS를 적용한다.
 - 상품·요금제 관리자 CRUD, 회원 탈퇴, 포인트 충전·임의 지급, Refresh Token, 공개 스케줄러 실행, 구독 환불 API는 이 범위에 추가하지 않는다.
 
@@ -57,7 +57,7 @@ ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다.
 }
 ```
 
-- 200: 조회·수정·처리 결과 또는 이미 완료된 동일 요청 결과.
+- 200: 조회·수정·처리 결과 또는 각 API가 허용한 완료 요청의 재전송 결과. 환불 생성의 중복 POST는 7.2절에 따라 409다.
 - 201: 신규 자원 생성. 명시된 API는 Location에 식별 URI를 제공한다.
 - 204: 응답 본문 없음. 공통 success JSON도 붙이지 않는다.
 - 웹훅 200 역시 응답 본문을 비우는 별도 계약이다.
@@ -95,7 +95,32 @@ ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다.
 
 검증 오류 details는 violations: [{field, reason}] 형태를 제안한다. 비밀번호 등 입력 원문은 포함하지 않는다. 영속화 이후 오류가 발생하면 error.details에 paymentId/refundId/subscriptionId 같은 확인용 식별자와 상태 조회 URI를 넣는다. 무조건 새 거래를 생성해 재시도하지 않는다.
 
+#### 공통 오류 코드 (2026-12-01 확정)
+
+아래는 여러 API가 공유하는 오류 이름과 HTTP 상태다. 개별 API가 더 구체적인 코드를 정의한 경우 해당 코드를 우선한다. 응답의 code는 아래 이름을 사용하며 message는 사용자용 설명이다. 내부 예외 원문을 message로 전달하지 않는다.
+
+| HTTP | 코드 | 조건 |
+|---|---|---|
+| 400 | INVALID_REQUEST | 정의되지 않은 입력 필드·중복 선택 ID 등 요청 규칙 위반; 아래 세부 코드나 개별 업무 코드로 분류되지 않는 경우 |
+| 400 | INVALID_INPUT_VALUE | 필드 형식·범위 검증 실패 또는 경로·쿼리 값의 타입/enum 변환 실패. 잘못된 정렬 값은 INVALID_SORT, 가격 범위는 INVALID_PRICE_RANGE 등 개별 코드를 우선 |
+| 400 | INVALID_REQUEST_BODY | JSON 문법 오류, JSON 본문 필드 타입 불일치, 읽을 수 없는 본문 |
+| 400 | MISSING_REQUEST_VALUE | 필수 쿼리·헤더 또는 필수 요청 본문 자체 누락. DTO 필드 누락에 따른 검증 실패는 INVALID_INPUT_VALUE; 환불 키 누락·형식 오류는 IDEMPOTENCY_KEY_REQUIRED |
+| 401 | AUTHENTICATION_REQUIRED | 보호 API의 인증 정보 없음 |
+| 401 | INVALID_TOKEN | 토큰 형식·서명 등 검증 실패; 만료만 확인된 경우는 TOKEN_EXPIRED |
+| 401 | TOKEN_EXPIRED | 검증된 토큰의 유효기간 만료 |
+| 401 | INVALID_CREDENTIALS | 로그인 이메일 또는 비밀번호 불일치; 계정 존재 여부를 구분하지 않음 |
+| 403 | RESOURCE_FORBIDDEN | 인증된 회원이 존재하는 타인 소유 자원에 접근 |
+| 404 | URL_NOT_FOUND | 등록된 API 경로가 없음. 대상 자원이 없는 경우에는 PRODUCT_NOT_FOUND 등 개별 코드를 사용 |
+| 405 | METHOD_NOT_ALLOWED | 경로는 있으나 지원하지 않는 HTTP 메서드; Allow 헤더 제공 |
+| 409 | CONCURRENT_UPDATE_CONFLICT | 동시 변경 충돌이 확인되어 현재 작업을 완료하지 못함. 자동 재시도나 외부 결제 미실행을 보장하지 않으며 결과 불명·PG 오류 코드를 대체하지 않음 |
+| 415 | UNSUPPORTED_MEDIA_TYPE | 지원하지 않는 Content-Type |
+| 500 | INTERNAL_SERVER_ERROR | 별도 계약으로 분류하지 못한 내부 예외; SQL·스택 트레이스 등 원문 비공개 |
+
+401 인증 응답은 WWW-Authenticate: Bearer를 포함한다. 토큰 인증·인가의 필터 오류는 Security 경계에서 같은 실패 응답 필드 구조를 사용한다. 이 표는 외부 응답 계약이며 Java 예외 클래스별 매핑과 실제 처리는 구현·검증이 필요하다. 오류 코드를 정의했다는 이유만으로 모든 오류가 BusinessException으로 발생하는 것은 아니다.
+
 ### 2.6 목록과 페이지
+
+2026-12-01 프로젝트 합의로 아래 페이지 정책을 채택했다. 실제 API 구현·검증 완료를 의미하지 않는다.
 
 - page 기본 1, size 기본 20, 최대 100. page=0과 음수, size=0 또는 100 초과는 400이다.
 - Spring Pageable의 0 기반 인덱스는 서버 내부에서 page - 1로 변환한다. 외부 응답은 1 기반을 유지한다.
@@ -123,48 +148,48 @@ ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다.
 
 | ID | 영역 | 메서드 | 경로 | 기능 | 인증 | 정상 HTTP |
 |---|---|---|---|---|---|---|
-| [MEM-01](#mem-01) | 회원·인증 | POST | /api/v1/members | 회원가입 | 공개 | 201 |
-| [AUTH-01](#auth-01) | 회원·인증 | POST | /api/v1/auth/tokens | 로그인 및 Access Token 발급 | 공개 | 200 |
-| [MEM-02](#mem-02) | 회원·인증 | GET | /api/v1/members/me | 내 정보 조회 | JWT | 200 |
-| [PROD-01](#prod-01) | 상품 | GET | /api/v1/products | 상품 목록 조회 | 공개 | 200 |
-| [PROD-02](#prod-02) | 상품 | GET | /api/v1/products/{productId} | 상품 상세 조회 | 공개 | 200 |
-| [CART-01](#cart-01) | 장바구니 | GET | /api/v1/cart | 내 장바구니 조회 | JWT | 200 |
-| [CART-02](#cart-02) | 장바구니 | POST | /api/v1/cart/items | 장바구니 상품 담기 | JWT | 201 / 200 |
-| [CART-03](#cart-03) | 장바구니 | PATCH | /api/v1/cart/items/{cartItemId} | 장바구니 상품 수량 변경 | JWT | 200 |
-| [CART-04](#cart-04) | 장바구니 | DELETE | /api/v1/cart/items/{cartItemId} | 장바구니 상품 삭제 | JWT | 204 |
-| [CART-05](#cart-05) | 장바구니 | DELETE | /api/v1/cart/items | 장바구니 전체 비우기 | JWT | 204 |
-| [ORD-01](#ord-01) | 주문 | GET | /api/v1/checkout-preview | 주문서 미리보기 | JWT | 200 |
-| [ORD-02](#ord-02) | 주문 | POST | /api/v1/orders | 주문 및 결제 대기 레코드 생성 | JWT | 201 |
-| [ORD-03](#ord-03) | 주문 | GET | /api/v1/orders | 내 주문 목록 조회 | JWT | 200 |
-| [ORD-04](#ord-04) | 주문 | GET | /api/v1/orders/{orderId} | 주문 상세 조회 | JWT | 200 |
-| [ORD-05](#ord-05) | 주문 | PATCH | /api/v1/orders/{orderId} | 결제 전 주문 취소 | JWT | 200 |
-| [PAY-01](#pay-01) | 결제 | GET | /api/v1/payments/{paymentId} | 결제 상태 조회 | JWT | 200 |
-| [PAY-02](#pay-02) | 결제 | POST | /api/v1/payments/{paymentId}/confirmations | 결제 확정 요청 | JWT | 200 |
-| [REF-01](#ref-01) | 환불 | POST | /api/v1/payments/{paymentId}/refunds | 부분 또는 전액 환불 생성 | JWT | 201 / 200 |
-| [REF-02](#ref-02) | 환불 | GET | /api/v1/payments/{paymentId}/refunds | 결제별 환불 목록 조회 | JWT | 200 |
-| [REF-03](#ref-03) | 환불 | GET | /api/v1/refunds/{refundId} | 환불 상세 조회 | JWT | 200 |
-| [POINT-01](#point-01) | 포인트 | GET | /api/v1/members/me/points | 내 포인트 잔액 조회 | JWT | 200 |
-| [POINT-02](#point-02) | 포인트 | GET | /api/v1/members/me/point-transactions | 내 포인트 원장 조회 | JWT | 200 |
-| [WEB-01](#web-01) | 웹훅 | POST | /api/v1/webhooks/portone | PortOne 웹훅 수신 | 서명 | 200 |
+| [MEM-01](#mem-01) | 회원·인증 | POST | /api/members | 회원가입 | 공개 | 201 |
+| [AUTH-01](#auth-01) | 회원·인증 | POST | /api/auth/tokens | 로그인 및 Access Token 발급 | 공개 | 200 |
+| [MEM-02](#mem-02) | 회원·인증 | GET | /api/members/me | 내 정보 조회 | JWT | 200 |
+| [PROD-01](#prod-01) | 상품 | GET | /api/products | 상품 목록 조회 | 공개 | 200 |
+| [PROD-02](#prod-02) | 상품 | GET | /api/products/{productId} | 상품 상세 조회 | 공개 | 200 |
+| [CART-01](#cart-01) | 장바구니 | GET | /api/cart | 내 장바구니 조회 | JWT | 200 |
+| [CART-02](#cart-02) | 장바구니 | POST | /api/cart/items | 장바구니 상품 담기 | JWT | 201 / 200 |
+| [CART-03](#cart-03) | 장바구니 | PATCH | /api/cart/items/{cartItemId} | 장바구니 상품 수량 변경 | JWT | 200 |
+| [CART-04](#cart-04) | 장바구니 | DELETE | /api/cart/items/{cartItemId} | 장바구니 상품 삭제 | JWT | 204 |
+| [CART-05](#cart-05) | 장바구니 | DELETE | /api/cart/items | 장바구니 전체 비우기 | JWT | 204 |
+| [ORD-01](#ord-01) | 주문 | GET | /api/checkout-preview | 주문서 미리보기 | JWT | 200 |
+| [ORD-02](#ord-02) | 주문 | POST | /api/orders | 주문 및 결제 대기 레코드 생성 | JWT | 201 |
+| [ORD-03](#ord-03) | 주문 | GET | /api/orders | 내 주문 목록 조회 | JWT | 200 |
+| [ORD-04](#ord-04) | 주문 | GET | /api/orders/{orderId} | 주문 상세 조회 | JWT | 200 |
+| [ORD-05](#ord-05) | 주문 | PATCH | /api/orders/{orderId} | 결제 전 주문 취소 | JWT | 200 |
+| [PAY-01](#pay-01) | 결제 | GET | /api/payments/{paymentId} | 결제 상태 조회 | JWT | 200 |
+| [PAY-02](#pay-02) | 결제 | POST | /api/payments/{paymentId}/confirmations | 결제 확정 요청 | JWT | 200 |
+| [REF-01](#ref-01) | 환불 | POST | /api/payments/{paymentId}/refunds | 부분 또는 전액 환불 생성 | JWT | 201 |
+| [REF-02](#ref-02) | 환불 | GET | /api/payments/{paymentId}/refunds | 결제별 환불 목록 조회 | JWT | 200 |
+| [REF-03](#ref-03) | 환불 | GET | /api/refunds/{refundId} | 환불 상세 조회 | JWT | 200 |
+| [POINT-01](#point-01) | 포인트 | GET | /api/members/me/points | 내 포인트 잔액 조회 | JWT | 200 |
+| [POINT-02](#point-02) | 포인트 | GET | /api/members/me/point-transactions | 내 포인트 원장 조회 | JWT | 200 |
+| [WEB-01](#web-01) | 웹훅 | POST | /api/webhooks/portone | PortOne 웹훅 수신 | 서명 | 200 |
 
 ### V2 추가
 
 | ID | 영역 | 메서드 | 경로 | 기능 | 인증 | 정상 HTTP |
 |---|---|---|---|---|---|---|
-| [GRADE-01](#grade-01) | 멤버십 | GET | /api/v1/membership-grades | 멤버십 등급 정책 조회 | 공개 | 200 |
-| [GRADE-02](#grade-02) | 멤버십 | GET | /api/v1/members/me/membership | 내 멤버십 조회 | JWT | 200 |
-| [PLAN-01](#plan-01) | 구독 요금제 | GET | /api/v1/subscription-plans | 구독 요금제 목록 조회 | 공개 | 200 |
-| [PLAN-02](#plan-02) | 구독 요금제 | GET | /api/v1/subscription-plans/{planId} | 구독 요금제 상세 조회 | 공개 | 200 |
-| [METHOD-01](#method-01) | 구독 결제 수단 | POST | /api/v1/payment-methods | 발급된 빌링키 등록 | JWT | 201 / 200 |
-| [METHOD-02](#method-02) | 구독 결제 수단 | GET | /api/v1/payment-methods | 내 결제 수단 목록 조회 | JWT | 200 |
-| [METHOD-03](#method-03) | 구독 결제 수단 | GET | /api/v1/payment-methods/{paymentMethodId} | 결제 수단 상세 조회 | JWT | 200 |
-| [METHOD-04](#method-04) | 구독 결제 수단 | PATCH | /api/v1/payment-methods/{paymentMethodId} | 기본 결제 수단 설정 | JWT | 200 |
-| [METHOD-05](#method-05) | 구독 결제 수단 | DELETE | /api/v1/payment-methods/{paymentMethodId} | 결제 수단 삭제 | JWT | 204 |
-| [SUB-01](#sub-01) | 구독 | POST | /api/v1/subscriptions | 구독 시작 및 첫 결제 | JWT | 201 |
-| [SUB-02](#sub-02) | 구독 | GET | /api/v1/subscriptions | 내 구독 목록 조회 | JWT | 200 |
-| [SUB-03](#sub-03) | 구독 | GET | /api/v1/subscriptions/{subscriptionId} | 구독 상세 조회 | JWT | 200 |
-| [SUB-04](#sub-04) | 구독 | PATCH | /api/v1/subscriptions/{subscriptionId} | 구독 해지 | JWT | 200 |
-| [SUB-05](#sub-05) | 구독 | GET | /api/v1/subscriptions/{subscriptionId}/invoices | 구독 청구서 목록 조회 | JWT | 200 |
+| [GRADE-01](#grade-01) | 멤버십 | GET | /api/membership-grades | 멤버십 등급 정책 조회 | 공개 | 200 |
+| [GRADE-02](#grade-02) | 멤버십 | GET | /api/members/me/membership | 내 멤버십 조회 | JWT | 200 |
+| [PLAN-01](#plan-01) | 구독 요금제 | GET | /api/subscription-plans | 구독 요금제 목록 조회 | 공개 | 200 |
+| [PLAN-02](#plan-02) | 구독 요금제 | GET | /api/subscription-plans/{planId} | 구독 요금제 상세 조회 | 공개 | 200 |
+| [METHOD-01](#method-01) | 구독 결제 수단 | POST | /api/payment-methods | 발급된 빌링키 등록 | JWT | 201 / 200 |
+| [METHOD-02](#method-02) | 구독 결제 수단 | GET | /api/payment-methods | 내 결제 수단 목록 조회 | JWT | 200 |
+| [METHOD-03](#method-03) | 구독 결제 수단 | GET | /api/payment-methods/{paymentMethodId} | 결제 수단 상세 조회 | JWT | 200 |
+| [METHOD-04](#method-04) | 구독 결제 수단 | PATCH | /api/payment-methods/{paymentMethodId} | 기본 결제 수단 설정 | JWT | 200 |
+| [METHOD-05](#method-05) | 구독 결제 수단 | DELETE | /api/payment-methods/{paymentMethodId} | 결제 수단 삭제 | JWT | 204 |
+| [SUB-01](#sub-01) | 구독 | POST | /api/subscriptions | 구독 시작 및 첫 결제 | JWT | 201 |
+| [SUB-02](#sub-02) | 구독 | GET | /api/subscriptions | 내 구독 목록 조회 | JWT | 200 |
+| [SUB-03](#sub-03) | 구독 | GET | /api/subscriptions/{subscriptionId} | 구독 상세 조회 | JWT | 200 |
+| [SUB-04](#sub-04) | 구독 | PATCH | /api/subscriptions/{subscriptionId} | 구독 해지 | JWT | 200 |
+| [SUB-05](#sub-05) | 구독 | GET | /api/subscriptions/{subscriptionId}/invoices | 구독 청구서 목록 조회 | JWT | 200 |
 
 ## 4. 엔드포인트 상세
 
@@ -173,7 +198,7 @@ ERD V1의 필수 기능과 ERD V2의 도전 기능을 기반으로 작성했다.
 ### MEM-01 회원가입 (V1)
 
 ```http
-POST /api/v1/members
+POST /api/members
 Content-Type: application/json
 ```
 
@@ -184,9 +209,9 @@ Content-Type: application/json
 | 이름 | 타입 | 필수 | 조건·의미 |
 |---|---|---|---|
 | email | string | 예 | 이메일 형식, 최대 255자; trim 후 소문자 정규화 제안 |
-| password | string | 예 | 8~64자; BCrypt 사용 시 UTF-8 72바이트 이하 검증 |
+| password | string | 예 | 8~64자; BCrypt 사용 시 UTF-8 72바이트 이하 검증 (2026-12-01 확정) |
 | name | string | 예 | 공백 제외 이름, 최대 50자 |
-| phoneNumber | string | 예 | 국내 휴대폰 010-0000-0000 형식을 제안; 최대 20자 |
+| phoneNumber | string | 예 | 국내 휴대폰 번호, 010-으로 시작하고 뒤에 숫자 4자리씩 하이픈으로 구분한 형식(예: 010-1234-5678), 최대 20자 (2026-12-01 확정). 하이픈 없는 입력은 400 INVALID_INPUT_VALUE |
 
 ```json
 {
@@ -200,7 +225,7 @@ Content-Type: application/json
 정상 응답: **201 Created**, 응답 모델: **Member**
 
 ```http
-Location: /api/v1/members/me
+Location: /api/members/me
 ```
 
 ```json
@@ -237,7 +262,7 @@ Location: /api/v1/members/me
 ### AUTH-01 로그인 및 Access Token 발급 (V1)
 
 ```http
-POST /api/v1/auth/tokens
+POST /api/auth/tokens
 Content-Type: application/json
 ```
 
@@ -278,7 +303,7 @@ Cache-Control: no-store
 처리 규칙:
 
 - 이메일 존재 여부를 구분하지 않는 동일한 오류 메시지를 사용한다.
-- Access Token 유효기간 3600초는 이번 명세의 제안이다. Refresh Token·로그아웃·블랙리스트는 현재 범위에 추가하지 않는다.
+- Access Token 유효기간은 3600초(1시간)로 확정했다 (2026-12-01). 만료 후 보호 API 요청은 401 TOKEN_EXPIRED이며 다시 로그인해 토큰을 발급받는다. Refresh Token·로그아웃·블랙리스트는 현재 범위에 추가하지 않는다. Refresh Token 도입 시 Access Token 유효기간 단축 여부와 갱신·폐기 정책을 함께 재검토한다.
 
 주요 오류:
 
@@ -293,7 +318,7 @@ Cache-Control: no-store
 ### MEM-02 내 정보 조회 (V1)
 
 ```http
-GET /api/v1/members/me
+GET /api/members/me
 Authorization: Bearer {accessToken}
 ```
 
@@ -331,7 +356,7 @@ Authorization: Bearer {accessToken}
 ### PROD-01 상품 목록 조회 (V1)
 
 ```http
-GET /api/v1/products?category=LIVING&minPrice=10000&maxPrice=30000&saleStatus=ON_SALE&outOfStock=false&sort=PRICE_ASC&page=1&size=20
+GET /api/products?category=LIVING&minPrice=10000&maxPrice=30000&saleStatus=ON_SALE&outOfStock=false&sort=PRICE_ASC&page=1&size=20
 ```
 
 인증: 불필요
@@ -340,7 +365,7 @@ GET /api/v1/products?category=LIVING&minPrice=10000&maxPrice=30000&saleStatus=ON
 
 | 이름 | 타입 | 필수 | 조건·의미 |
 |---|---|---|---|
-| category | string | 아니오 | 상품 카테고리 코드; 미입력 시 전체 |
+| category | string | 아니오 | LIVING(생활용품), FOOD(식품), FASHION(패션), ELECTRONICS(전자제품); 미입력 시 전체 (2026-12-01 확정) |
 | minPrice | integer(int64) | 아니오 | 0 이상 최소 가격 |
 | maxPrice | integer(int64) | 아니오 | 0 이상 최대 가격, minPrice 이상 |
 | saleStatus | enum | 아니오 | ON_SALE 또는 DISCONTINUED; 미입력 시 둘 다 |
@@ -402,7 +427,7 @@ GET /api/v1/products?category=LIVING&minPrice=10000&maxPrice=30000&saleStatus=ON
 ### PROD-02 상품 상세 조회 (V1)
 
 ```http
-GET /api/v1/products/{productId}
+GET /api/products/{productId}
 ```
 
 인증: 불필요
@@ -455,7 +480,7 @@ GET /api/v1/products/{productId}
 ### CART-01 내 장바구니 조회 (V1)
 
 ```http
-GET /api/v1/cart
+GET /api/cart
 Authorization: Bearer {accessToken}
 ```
 
@@ -504,7 +529,7 @@ Authorization: Bearer {accessToken}
 ### CART-02 장바구니 상품 담기 (V1)
 
 ```http
-POST /api/v1/cart/items
+POST /api/cart/items
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 ```
@@ -571,7 +596,7 @@ Content-Type: application/json
 ### CART-03 장바구니 상품 수량 변경 (V1)
 
 ```http
-PATCH /api/v1/cart/items/{cartItemId}
+PATCH /api/cart/items/{cartItemId}
 Authorization: Bearer {accessToken}
 Content-Type: application/merge-patch+json
 ```
@@ -637,7 +662,7 @@ Content-Type: application/merge-patch+json
 ### CART-04 장바구니 상품 삭제 (V1)
 
 ```http
-DELETE /api/v1/cart/items/{cartItemId}
+DELETE /api/cart/items/{cartItemId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -675,7 +700,7 @@ Authorization: Bearer {accessToken}
 ### CART-05 장바구니 전체 비우기 (V1)
 
 ```http
-DELETE /api/v1/cart/items
+DELETE /api/cart/items
 Authorization: Bearer {accessToken}
 ```
 
@@ -701,7 +726,7 @@ Authorization: Bearer {accessToken}
 ### ORD-01 주문서 미리보기 (V1)
 
 ```http
-GET /api/v1/checkout-preview?cartItemIds=101
+GET /api/checkout-preview?cartItemIds=101
 Authorization: Bearer {accessToken}
 ```
 
@@ -765,7 +790,7 @@ Authorization: Bearer {accessToken}
 ### ORD-02 주문 및 결제 대기 레코드 생성 (V1)
 
 ```http
-POST /api/v1/orders
+POST /api/orders
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 ```
@@ -791,7 +816,7 @@ Content-Type: application/json
 정상 응답: **201 Created**, 응답 모델: **OrderDetail**
 
 ```http
-Location: /api/v1/orders/1001
+Location: /api/orders/1001
 ```
 
 ```json
@@ -864,7 +889,7 @@ Location: /api/v1/orders/1001
 ### ORD-03 내 주문 목록 조회 (V1)
 
 ```http
-GET /api/v1/orders
+GET /api/orders
 Authorization: Bearer {accessToken}
 ```
 
@@ -922,7 +947,7 @@ Authorization: Bearer {accessToken}
 ### ORD-04 주문 상세 조회 (V1)
 
 ```http
-GET /api/v1/orders/{orderId}
+GET /api/orders/{orderId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -1001,7 +1026,7 @@ Authorization: Bearer {accessToken}
 ### ORD-05 결제 전 주문 취소 (V1)
 
 ```http
-PATCH /api/v1/orders/{orderId}
+PATCH /api/orders/{orderId}
 Authorization: Bearer {accessToken}
 Content-Type: application/merge-patch+json
 ```
@@ -1093,7 +1118,7 @@ Content-Type: application/merge-patch+json
 ### PAY-01 결제 상태 조회 (V1)
 
 ```http
-GET /api/v1/payments/{paymentId}
+GET /api/payments/{paymentId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -1150,7 +1175,7 @@ Authorization: Bearer {accessToken}
 ### PAY-02 결제 확정 요청 (V1)
 
 ```http
-POST /api/v1/payments/{paymentId}/confirmations
+POST /api/payments/{paymentId}/confirmations
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 ```
@@ -1253,7 +1278,7 @@ Content-Type: application/json
 ### REF-01 부분 또는 전액 환불 생성 (V1)
 
 ```http
-POST /api/v1/payments/{paymentId}/refunds
+POST /api/payments/{paymentId}/refunds
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 Idempotency-Key: refund-20261126-example-001
@@ -1297,7 +1322,7 @@ Idempotency-Key: refund-20261126-example-001
 정상 응답: **201 Created**, 응답 모델: **Refund**
 
 ```http
-Location: /api/v1/refunds/601
+Location: /api/refunds/601
 ```
 
 ```json
@@ -1331,15 +1356,15 @@ Location: /api/v1/refunds/601
 }
 ```
 
-다른 정상 결과:
+중복 요청 결과:
 
-- 같은 키·동일한 요청의 환불이 이미 최종 완료되었으면 200 OK로 기존 환불을 반환한다.
+- 같은 키·동일한 요청의 환불이 이미 최종 완료되었으면 409 REFUND_ALREADY_PROCESSED로 거부하고 error.details에 기존 refundId와 statusUrl을 제공한다. 추가 DB 변경·PG 취소는 하지 않는다.
 
 처리 규칙:
 
 - Idempotency-Key는 refunds.request_key에 저장한다. DB 제약은 UNIQUE(payment_id, request_key)다. 같은 항목의 중복 orderItemId는 400으로 거부한다.
 - 재전송 비교는 항목을 ID 순으로 정규화한 뒤 상품·수량·사유를 비교한다. 새 키만 발급해 같은 실패 환불을 다시 보내지 않는다.
-- 소유권 선검증 후 TX에서 상태·중복·잔여 수량을 다시 검증한다. 금액은 서버가 가격 스냅샷으로 계산한다.
+- 소유권 확인 후 기존 동일 키와 본문 일치 여부를 먼저 확인하고, 신규 요청일 때 상태·잔여 수량을 검증한다. TX 안에서도 중복·상태·수량을 재검증한다. 전액 환불 뒤 같은 키의 재전송을 단순 상태 오류로 가리지 않는다. 금액은 서버가 가격 스냅샷으로 계산한다.
 - 과제 정책대로 DB 변경을 먼저 커밋하고 PG 취소를 TX 밖에서 호출한다. 포인트 전액 결제는 PG 취소를 생략한다.
 - 부분 환불은 주문완료를 유지한다. 전액 환불 시 결제 REFUNDED, 주문 CANCELLED로 전이한다.
 - PG 취소 실패 후에도 이미 반영한 재고·포인트·환불 수량을 되돌리거나 중복 반영하지 않는다. 원래 키를 조회해 상태를 확인한다.
@@ -1358,7 +1383,9 @@ Location: /api/v1/refunds/601
 | 409 | PAYMENT_NOT_REFUNDABLE | PAID 또는 PARTIALLY_REFUNDED가 아님 |
 | 409 | REFUND_QUANTITY_EXCEEDED | 남은 환불 가능 수량 초과 |
 | 409 | IDEMPOTENCY_KEY_CONFLICT | 같은 키로 다른 상품·수량·사유 요청 |
+| 409 | REFUND_ALREADY_PROCESSED | 같은 키·동일 본문의 환불이 최종 완료됨; 기존 환불 조회 정보 제공 |
 | 409 | REFUND_PROCESSING_OR_UNCONFIRMED | 같은 키의 PG 취소가 아직 확인되지 않음 |
+| 409 | REFUND_REQUIRES_RECONCILIATION | 같은 키의 환불이 DB 반영 후 PG 실패 상태; 후속 정합화 필요 |
 | 502 | REFUND_PG_CANCEL_FAILED | DB 반영 후 PG 취소 실패 |
 | 503 | REFUND_PG_CANCEL_UNCONFIRMED | DB 반영 후 외부 취소 결과 불명 |
 
@@ -1369,7 +1396,7 @@ Location: /api/v1/refunds/601
 ### REF-02 결제별 환불 목록 조회 (V1)
 
 ```http
-GET /api/v1/payments/{paymentId}/refunds
+GET /api/payments/{paymentId}/refunds
 Authorization: Bearer {accessToken}
 ```
 
@@ -1453,7 +1480,7 @@ Authorization: Bearer {accessToken}
 ### REF-03 환불 상세 조회 (V1)
 
 ```http
-GET /api/v1/refunds/{refundId}
+GET /api/refunds/{refundId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -1520,7 +1547,7 @@ Authorization: Bearer {accessToken}
 ### POINT-01 내 포인트 잔액 조회 (V1)
 
 ```http
-GET /api/v1/members/me/points
+GET /api/members/me/points
 Authorization: Bearer {accessToken}
 ```
 
@@ -1553,7 +1580,7 @@ Authorization: Bearer {accessToken}
 ### POINT-02 내 포인트 원장 조회 (V1)
 
 ```http
-GET /api/v1/members/me/point-transactions
+GET /api/members/me/point-transactions
 Authorization: Bearer {accessToken}
 ```
 
@@ -1627,7 +1654,7 @@ Authorization: Bearer {accessToken}
 ### WEB-01 PortOne 웹훅 수신 (V1)
 
 ```http
-POST /api/v1/webhooks/portone
+POST /api/webhooks/portone
 Content-Type: application/json
 webhook-id: msg_example_001
 webhook-timestamp: 1795694400
@@ -1694,7 +1721,7 @@ webhook-signature: v1,REPLACE_WITH_REAL_SIGNATURE
 ### GRADE-01 멤버십 등급 정책 조회 (V2)
 
 ```http
-GET /api/v1/membership-grades
+GET /api/membership-grades
 ```
 
 인증: 불필요
@@ -1745,7 +1772,7 @@ GET /api/v1/membership-grades
 ### GRADE-02 내 멤버십 조회 (V2)
 
 ```http
-GET /api/v1/members/me/membership
+GET /api/members/me/membership
 Authorization: Bearer {accessToken}
 ```
 
@@ -1792,7 +1819,7 @@ Authorization: Bearer {accessToken}
 ### PLAN-01 구독 요금제 목록 조회 (V2)
 
 ```http
-GET /api/v1/subscription-plans
+GET /api/subscription-plans
 ```
 
 인증: 불필요
@@ -1845,7 +1872,7 @@ GET /api/v1/subscription-plans
 ### PLAN-02 구독 요금제 상세 조회 (V2)
 
 ```http
-GET /api/v1/subscription-plans/{planId}
+GET /api/subscription-plans/{planId}
 ```
 
 인증: 불필요
@@ -1894,7 +1921,7 @@ GET /api/v1/subscription-plans/{planId}
 ### METHOD-01 발급된 빌링키 등록 (V2)
 
 ```http
-POST /api/v1/payment-methods
+POST /api/payment-methods
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 ```
@@ -1916,7 +1943,7 @@ Content-Type: application/json
 정상 응답: **201 Created**, 응답 모델: **PaymentMethod**
 
 ```http
-Location: /api/v1/payment-methods/81
+Location: /api/payment-methods/81
 ```
 
 ```json
@@ -1965,7 +1992,7 @@ Location: /api/v1/payment-methods/81
 ### METHOD-02 내 결제 수단 목록 조회 (V2)
 
 ```http
-GET /api/v1/payment-methods
+GET /api/payment-methods
 Authorization: Bearer {accessToken}
 ```
 
@@ -2020,7 +2047,7 @@ Authorization: Bearer {accessToken}
 ### METHOD-03 결제 수단 상세 조회 (V2)
 
 ```http
-GET /api/v1/payment-methods/{paymentMethodId}
+GET /api/payment-methods/{paymentMethodId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -2071,7 +2098,7 @@ Authorization: Bearer {accessToken}
 ### METHOD-04 기본 결제 수단 설정 (V2)
 
 ```http
-PATCH /api/v1/payment-methods/{paymentMethodId}
+PATCH /api/payment-methods/{paymentMethodId}
 Authorization: Bearer {accessToken}
 Content-Type: application/merge-patch+json
 ```
@@ -2134,7 +2161,7 @@ Content-Type: application/merge-patch+json
 ### METHOD-05 결제 수단 삭제 (V2)
 
 ```http
-DELETE /api/v1/payment-methods/{paymentMethodId}
+DELETE /api/payment-methods/{paymentMethodId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -2175,7 +2202,7 @@ Authorization: Bearer {accessToken}
 ### SUB-01 구독 시작 및 첫 결제 (V2)
 
 ```http
-POST /api/v1/subscriptions
+POST /api/subscriptions
 Authorization: Bearer {accessToken}
 Content-Type: application/json
 ```
@@ -2199,7 +2226,7 @@ Content-Type: application/json
 정상 응답: **201 Created**, 응답 모델: **SubscriptionStart**
 
 ```http
-Location: /api/v1/subscriptions/101
+Location: /api/subscriptions/101
 ```
 
 ```json
@@ -2265,7 +2292,7 @@ Location: /api/v1/subscriptions/101
 ### SUB-02 내 구독 목록 조회 (V2)
 
 ```http
-GET /api/v1/subscriptions
+GET /api/subscriptions
 Authorization: Bearer {accessToken}
 ```
 
@@ -2325,7 +2352,7 @@ Authorization: Bearer {accessToken}
 ### SUB-03 구독 상세 조회 (V2)
 
 ```http
-GET /api/v1/subscriptions/{subscriptionId}
+GET /api/subscriptions/{subscriptionId}
 Authorization: Bearer {accessToken}
 ```
 
@@ -2381,7 +2408,7 @@ Authorization: Bearer {accessToken}
 ### SUB-04 구독 해지 (V2)
 
 ```http
-PATCH /api/v1/subscriptions/{subscriptionId}
+PATCH /api/subscriptions/{subscriptionId}
 Authorization: Bearer {accessToken}
 Content-Type: application/merge-patch+json
 ```
@@ -2449,7 +2476,7 @@ Content-Type: application/merge-patch+json
 ### SUB-05 구독 청구서 목록 조회 (V2)
 
 ```http
-GET /api/v1/subscriptions/{subscriptionId}/invoices
+GET /api/subscriptions/{subscriptionId}/invoices
 Authorization: Bearer {accessToken}
 ```
 
@@ -2881,14 +2908,16 @@ Authorization: Bearer {accessToken}
 | 기존 키 상태 | 동일 본문 재전송 결과 | 처리 |
 |---|---|---|
 | 기록 없음 | 정상 생성 시 201 | 선검증·잠금·금액 계산·DB 반영·PG 취소 |
-| COMPLETED이며 외부 취소 확인 또는 PG 0원 | 200 | 기존 환불 반환, 추가 변경 없음 |
+| COMPLETED이며 외부 취소 확인 또는 PG 0원 | 409 REFUND_ALREADY_PROCESSED | error.details에 기존 refundId와 statusUrl 제공; DB/PG 추가 변경 없음 |
 | DB COMPLETED이나 PG 금액 양수이고 취소 미확인 | 409 REFUND_PROCESSING_OR_UNCONFIRMED | 기존 refundId 반환, 상태 확인 대상으로 유지 |
-| FAILED | 502 또는 결과 불명 시 503 | 기존 refundId 반환; 재고·포인트·PG 취소를 일반 POST에서 다시 적용하지 않음 |
+| FAILED | 409 REFUND_REQUIRES_RECONCILIATION | 기존 refundId·조회 URI·안전한 실패 정보 제공; 재고·포인트·PG 취소를 일반 POST에서 다시 적용하지 않음 |
 | 같은 키에 다른 본문 | 409 IDEMPOTENCY_KEY_CONFLICT | 요청 거부 |
 
 실패 기록에 PG 오류 종류를 구조적으로 남길 방법은 구현 시 확정해야 한다. 현재 ERD의 failure_reason 문자열만으로 오류 타입을 안정적으로 구분하기 어렵다면 pg_error_code/외부 처리 상태 컬럼을 추가하는 안을 검토한다.
 
-실패 응답 예시:
+동일 키·다른 본문은 기존 결과 상태와 관계없이 IDEMPOTENCY_KEY_CONFLICT다. 중복 POST의 409는 최초 PG 취소 시도의 502 REFUND_PG_CANCEL_FAILED 또는 503 REFUND_PG_CANCEL_UNCONFIRMED와 구분한다. 중복 거부도 추가 금액·수량 변경이 없으므로 멱등성을 유지한다.
+
+최초 환불 실행에서 PG 취소가 실패한 응답 예시 (HTTP 502; 같은 키 재전송은 위 표의 409):
 
 ```json
 {
@@ -2900,7 +2929,7 @@ Authorization: Bearer {accessToken}
       "refundId": 601,
       "status": "FAILED",
       "dbApplied": true,
-      "statusUrl": "/api/v1/refunds/601",
+      "statusUrl": "/api/refunds/601",
       "automaticRetryAllowed": false
     }
   },
@@ -2916,7 +2945,7 @@ Authorization: Bearer {accessToken}
 
 ### 7.4 재고와 장바구니
 
-주문 생성 때 재고를 차감한다. 결제 완료 때 다시 차감하지 않는다. 결제 실패·결제 전 취소·환불은 해당 범위만큼 정확히 한 번 복구한다. 장바구니는 결제 완료 때 주문에 포함된 항목만 정리하는 안이다. 사용자가 결제 대기 중 같은 장바구니 항목 수량을 바꾼 경우 전체 삭제·주문 수량 차감 중 어떤 정책을 쓸지는 구현 전 확정한다. 현재 ERD에는 주문과 원본 cartItemId의 직접 연결이 없어, 정확한 정리를 위해 항목 연결 또는 처리 시점 정책을 보완해야 한다.
+주문 생성 때 재고를 차감한다. 결제 완료 때 다시 차감하지 않는다. 결제 실패·결제 전 취소·환불은 해당 범위만큼 정확히 한 번 복구한다. 장바구니는 결제 완료 때 주문에 사용한 원본 항목만 행 전체를 삭제하고, 주문하지 않은 다른 항목은 유지한다 (2026-12-01 확정). 같은 원본 항목의 수량을 결제 대기 중 변경했어도 전체 삭제하며, 주문 수량만 차감하지 않는다. 주문서의 상품·수량·금액 스냅샷은 장바구니 변경으로 바뀌지 않는다. 원본 항목을 이미 삭제했다면 정리를 위해 다시 생성하지 않는다. 주문 상품의 source_cart_item_id에 원본 cartItemId를 논리 참조로 보존하고 물리 FK는 두지 않는다 (2026-12-01 확정). 삭제 대상은 해당 회원의 원본 ID 항목으로 한정하며, 같은 상품이라도 삭제 후 새 ID로 담은 항목은 유지한다. 이 컬럼은 내부 정리용이며 소비자 요청 필드로 추가하지 않는다. 기존 ERD V1·V2 PNG 반영과 동시 변경의 잠금·트랜잭션 설계는 아직 남아 있다.
 
 ## 8. 외부 PortOne 호출과 내부 API의 구분
 
@@ -2966,10 +2995,17 @@ API의 lineAmount, outOfStock, refundableQuantity, initialInvoiceStatus 같은 �
 
 ## 11. 구현 전에 확정할 제안·미해결 사항
 
-- [ ] 이 문서의 URL·DTO 필드명·공통 응답·오류 코드 채택 여부
-- [ ] 페이지 1 기반, 최대 size=100, JWT 3600초, 비밀번호·전화번호 검증 정책
-- [ ] 카테고리 코드 목록: 예시 LIVING은 임시 값이며 서비스 정책으로 확정
-- [ ] 장바구니의 결제 대기 중 변경과 주문 완료 후 정리 정책·원본 항목 추적 방법
+- [x] URL은 버전 구분 없이 /api 사용; DTO 필드명과 성공·실패 응답 필드 구조는 현재 명세대로 채택 (2026-12-01).
+- [x] 204 및 웹훅 정상 200은 응답 본문 없이 반환한다 (2026-12-01).
+- [x] 오류 코드·HTTP 상태 채택, 2.5절 공통 오류 이름 정의 및 중복 환불 409 계약을 BUSINESS_RULES.md와 동기화했다 (2026-12-01). 구현·테스트 완료를 의미하지 않는다.
+- [x] 페이지 정책 채택: page 기본 1, size 기본 20·최대 100, 잘못된 범위 400, 빈 결과·범위 초과 페이지 200, 내부 page - 1 변환 및 정렬 동률 ID 기준 (2026-12-01; 2.6절).
+- [x] Access Token 유효기간 3600초(1시간) 채택. Refresh Token은 추후 별도 설계하며 도입 시 유효기간을 재검토한다 (2026-12-01).
+- [x] 가입 비밀번호는 8~64자, BCrypt 사용 시 UTF-8 기준 72바이트 이하로 검증한다 (2026-12-01).
+- [x] 전화번호는 010-1234-5678 형태의 국내 휴대폰 번호·최대 20자로 검증하며 하이픈 없는 입력은 400 INVALID_INPUT_VALUE로 거부한다 (2026-12-01).
+- [x] 카테고리는 LIVING(생활용품), FOOD(식품), FASHION(패션), ELECTRONICS(전자제품) 네 가지를 채택했다 (2026-12-01).
+- [x] 결제 완료 시 주문에 사용한 원본 장바구니 항목은 수량 변경 여부와 관계없이 행 전체 삭제; 주문 외 항목은 유지한다 (2026-12-01; 7.4절).
+- [x] 주문 상품에 원본 cartItemId를 보존한다. order_items의 source_cart_item_id는 삭제 후에도 유지하는 논리 참조이며 물리 FK를 두지 않는다. 결제 완료 시 해당 회원의 원본 ID 항목만 삭제하고, 같은 상품을 새 ID로 다시 담은 항목은 유지한다 (2026-12-01).
+- [ ] ERD V1·V2 그림에 order_items.source_cart_item_id 논리 참조를 반영하고, 장바구니 정리와 동시 변경의 잠금·트랜잭션 처리를 설계한다.
 - [ ] 결제 전 취소와 뒤늦은 승인에 대한 PAY-02 우선순위의 구현: 잠금·보상 작업 식별자·중복 방지·결과 영속화·재확인
 - [ ] 환불 키의 클라이언트 생성·보관·재사용 계약과 동일 요청 비교
 - [ ] PG 취소 실패와 결과 불명을 안정적으로 구분할 상태·오류 코드 저장
@@ -2994,7 +3030,7 @@ API의 lineAmount, outOfStock, refundableQuantity, initialInvoiceStatus 같은 �
 | 환불 가능 수량 | PENDING·FAILED·REFUNDED는 0, PAID·PARTIALLY_REFUNDED는 잔여 수량, 실행 시 재검증 |
 | 빌링키 재등록 | ACTIVE 동일 키 200, DELETED 동일 키 409, EXPIRED 동일 키 409, 삭제된 키 UNIQUE 유지, 새 유효 키 등록 |
 | 중복 | 웹훅 선착·확정 선착·동시 요청·중복 이벤트가 한 번만 반영 |
-| 환불 | 같은 키 재전송·다른 본문 충돌·동시 수량 초과·마지막 내림 오차 |
+| 환불 | 동일 키 최종 완료 409 REFUND_ALREADY_PROCESSED·진행/미확인 409 REFUND_PROCESSING_OR_UNCONFIRMED·실패 409 REFUND_REQUIRES_RECONCILIATION·다른 본문 충돌·동시 수량 초과·마지막 내림 오차 |
 | 외부 실패 | PG 성공 후 DB 실패·취소 타임아웃·PG 취소 실패 후 DB 중복 반영 방지 |
 | 포인트 | 원장 합계와 잔액 일치·환불 회수로 음수 허용 |
 | 구독 | 첫 성공·확정 실패·결과 불명·중복 기간 청구·말일·해지 후 제외 |
@@ -3005,7 +3041,7 @@ API의 lineAmount, outOfStock, refundableQuantity, initialInvoiceStatus 같은 �
 
 권장 위치는 docs/API_SPEC.md다. PROJECT_CONTEXT.md의 설계 진행 상황에는 아래처럼 기록할 수 있다.
 
-> ERD V1·V2 기반 REST API 명세를 작성하고 문서 개정 1.1을 반영했다. 필수 23개, 도전 추가 14개로 총 37개이며 URL은 /api/v1을 유지한다. 취소 후 지연 승인 보상 우선순위, 상태별 환불 가능 수량, 삭제·만료 빌링키 재등록 거부 및 공개 조회 ID 설명을 보완했다. 문서와 JSON 예시를 검증했으며 실제 서버 구현·통합 테스트는 수행하지 않았다.
+> ERD V1·V2 기반 REST API 명세를 작성하고 문서 개정 1.1을 반영했다. 필수 23개, 도전 추가 14개로 총 37개이며 URL은 /api을 유지한다. 취소 후 지연 승인 보상 우선순위, 상태별 환불 가능 수량, 삭제·만료 빌링키 재등록 거부 및 공개 조회 ID 설명을 보완했다. 문서와 JSON 예시를 검증했으며 실제 서버 구현·통합 테스트는 수행하지 않았다.
 
 이 안내는 진행 상황 수정 제안이며 실제 프로젝트 파일을 변경하거나 Git 작업을 수행했다는 뜻이 아니다.
 
