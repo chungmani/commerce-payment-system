@@ -4,6 +4,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+/**
+ * 오류의 HTTP 상태와 사용자용 메시지를 정의한다.
+ * enum 이름은 응답의 code에 사용하며, 코드 정의만으로 예외 처리기가 등록되지는 않는다.
+ */
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {

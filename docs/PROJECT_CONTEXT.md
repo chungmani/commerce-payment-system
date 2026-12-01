@@ -119,6 +119,7 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 
 ## 6. 완료한 작업
 
+- 2026-12-01: 사용자 요청으로 공통 응답·예외처리 7개 클래스에 역할, 제네릭, 상세 정보 전달, 입력값 비노출 및 검증 오류 변환에 관한 설명 주석을 추가했다. 동작 코드는 변경하지 않았다. 문서·소스 diff와 주석 제외 코드 동일성을 검사하며, 주석만 변경하므로 빌드·실행 테스트는 수행하지 않는다. 잘못된 JSON 등 추가 예외 처리는 아직 후속 작업이다.
 - 2026-11-27: 사용자 요청으로 CODE_CONVENTION.md의 import 순서·그룹 강제 규칙을 해제했다. 정렬은 IntelliJ Optimize Imports 설정에 맡기며, 와일드카드 import 금지·미사용 import 제거 규칙은 유지한다. 문서 diff 검사만 수행했으며 소스·IDE 설정은 변경하지 않았다.
 - IntelliJ에서 프로젝트 생성
 - GitHub 저장소 생성
