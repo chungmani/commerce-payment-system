@@ -119,6 +119,11 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 
 ## 6. 완료한 작업
 
+- 2026-12-02: 사용자 요청으로 공통 500 처리기를 검토하고 한 줄 주석을 추가했다. INTERNAL_SERVER_ERROR·details=null 응답에서 내부 예외 원문을 노출하지 않는 점을 확인했다. 서버 오류 로그가 아직 없으며, 포괄 Exception 처리가 미처리 Spring 요청 오류까지 500으로 바꾸는 경계는 추가 검토가 필요하다. 동작 변경 없이 diff 검사만 수행했으며 빌드·HTTP 테스트는 실행하지 않았다.
+- 2026-12-02: NoHandlerFoundException·NoResourceFoundException 처리의 URL_NOT_FOUND·404 매핑을 소스 검토하고 각 처리기에 한 줄 주석을 추가했다. 사용하지 않는 org.apache.coyote.Response import는 남아 있다. 이번 작업은 주석·기록만 변경했으며 diff 검사를 수행하고 빌드·HTTP 테스트는 실행하지 않았다.
+- 2026-12-02: 사용자가 작성한 415 처리기의 예외 타입·UNSUPPORTED_MEDIA_TYPE 매핑·공통 실패 응답 구성을 검토하고 한 줄 설명 주석을 추가했다. 동작 코드는 변경하지 않았다. diff 검사를 수행했으며 빌드·HTTP 테스트는 실행하지 않았다.
+- 2026-12-02: 사용자 요청으로 405 처리기에 한 줄 역할 주석과 지원 메서드 조회·응답 빌더·Allow 헤더 설정·본문 반환의 설명 주석을 추가했다. 동작은 변경하지 않았으며 diff 검사를 수행하고 빌드·HTTP 테스트는 실행하지 않았다.
+- 2026-12-02: 사용자 요청으로 타입 변환 실패 처리기에 한 줄 주석을 추가했다. 검토 중 @ExceptionHandler의 MethodArgumentTypeMismatchException과 메서드 인자의 MethodArgumentNotValidException이 불일치함을 확인했다. 타입 수정과 실행 검증은 남아 있으며 이번에는 주석·기록만 변경하고 diff 검사만 수행했다.
 - 2026-12-02: 사용자 요청으로 필수 쿼리 파라미터 누락 처리기에 한 줄 설명 주석을 추가했다. 동작 코드는 변경하지 않았으며 diff 검사만 수행하고 빌드·HTTP 테스트는 실행하지 않았다.
 - 2026-12-02: 사용자가 작성한 HttpMessageNotReadableException 처리에 설명 주석을 추가하고 전역 처리기의 클래스 설명을 갱신했다. 현재 본문 해석 실패는 HTTP 400·INVALID_REQUEST_BODY·details=null로 응답하며 내부 파싱 원문은 포함하지 않는다. 필수 본문 누락을 MISSING_REQUEST_VALUE로 구분하는 처리는 아직 미구현이다. 이번 작업은 주석·진행 기록만 변경했으며 diff 검사를 수행하고 빌드·HTTP 테스트는 실행하지 않았다.
 - 2026-12-01: 사용자 요청으로 공통 응답·예외처리 7개 클래스에 역할, 제네릭, 상세 정보 전달, 입력값 비노출 및 검증 오류 변환에 관한 설명 주석을 추가했다. 동작 코드는 변경하지 않았다. 문서·소스 diff와 주석 제외 코드 동일성을 검사하며, 주석만 변경하므로 빌드·실행 테스트는 수행하지 않는다. 잘못된 JSON 등 추가 예외 처리는 아직 후속 작업이다.
