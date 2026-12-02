@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -63,5 +64,14 @@ public class GlobalExceptionHandler {
                 .body(ApiErrorResponse.fail(error));
     }
 
+    // 필수 쿼리 파라미터 누락 처리
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiErrorResponse> missingServletRequestParameterExceptionHandler(MissingServletRequestParameterException e) {
+        ErrorCode errorCode = ErrorCode.MISSING_REQUEST_VALUE;
+        ErrorDetail error = new ErrorDetail(errorCode, null);
+
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ApiErrorResponse.fail(error));
+    }
 
 }
