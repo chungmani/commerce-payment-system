@@ -4,6 +4,7 @@ import com.example.commercepaymentsystem.common.response.ApiErrorResponse;
 import com.example.commercepaymentsystem.common.response.ErrorDetail;
 import com.example.commercepaymentsystem.common.response.FieldViolation;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -14,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 현재는 업무 예외와 요청 DTO의 필드 검증 실패를 공통 실패 응답으로 변환한다.
+ * 업무 예외, 요청 DTO의 필드 검증 실패, 요청 본문 해석 실패를 공통 실패 응답으로 변환한다.
  * Security 필터 단계의 인증·인가 오류는 별도 처리 경계가 필요하다.
  */
 @RestControllerAdvice
@@ -51,4 +52,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ApiErrorResponse.fail(error));
     }
+
+    // JSON 문법 오류나 본문 필드 타입 불일치 등 DTO 변환 단계의 실패를 처리
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> httpMessageNotReadableExceptionHandler(HttpMessageNotReadableException e) {
+        ErrorCode errorCode = ErrorCode.INVALID_REQUEST_BODY;
+        ErrorDetail error = new ErrorDetail(errorCode, null);
+
+        return ResponseEntity.status(errorCode.getStatus())
+                .body(ApiErrorResponse.fail(error));
+    }
+
+
 }
