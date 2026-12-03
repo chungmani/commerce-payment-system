@@ -165,4 +165,5 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ApiErrorResponse.fail(error));
     }
+
 }
