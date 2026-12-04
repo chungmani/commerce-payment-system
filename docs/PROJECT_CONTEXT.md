@@ -119,6 +119,7 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 
 ## 6. 완료한 작업
 
+- 2026-12-04: 사용자 요청으로 API_SPEC.md 전체의 오류 코드를 ErrorCode에 반영했다. 기존 11개 코드의 이름·HTTP 상태·메시지는 유지하고 누락된 49개에 사용자용 메시지를 추가해 총 60개로 구성했다. 인증·상품·장바구니·포인트·주문·결제·환불·웹훅 및 V2 결제 수단·구독 코드를 포함한다. 명세의 코드·HTTP 상태 조합과 대조해 누락·불일치·중복이 없음을 확인했고 기존 GlobalExceptionHandlerTest 18개가 통과했다. 코드 정의 추가이며 각 업무에서 예외를 발생시키는 처리나 Security·DB 제약 예외 매핑을 구현한 것은 아니다. API 명세와 업무 정책은 변경하지 않았다.
 - 2026-12-03: 사용자 요청으로 GlobalExceptionHandlerTest에 성공 응답 JSON 구조, 여러 필드의 검증 실패, 정상 요청 본문 전달 테스트 3개를 추가했다. 성공 응답의 success=true·data·timestamp 및 error 부재, 이름·이메일 오류의 field/reason 쌍이 순서와 관계없이 모두 반환되고 거부된 이메일 원문이 노출되지 않는지, RequiredRequestBodyAdvice를 거쳐 정상 본문이 DTO로 변환·전달되는지를 확인했다. 테스트 전용 DTO·경로만 추가했으며 운영 코드·의존성은 변경하지 않았다. 기존 테스트를 포함한 18개가 통과했다. 전체 애플리케이션·DB·Security 통합 검증과 Optional 본문 요청 테스트는 별도 후속 범위다.
 - 2026-12-03: 사용자 승인 후 필수 본문 누락 테스트와 RequiredRequestBodyAdvice를 추가했다. Spring의 RequestBodyAdviceAdapter를 사용해 필수 @RequestBody가 비어 있으면 BusinessException(MISSING_REQUEST_VALUE)을 발생시키고 기존 전역 처리기로 HTTP 400 공통 응답을 만든다. required=false 및 Optional 등 선택적 인자는 제외한다. 기존 JSON 문법 오류의 INVALID_REQUEST_BODY 처리를 유지하고, 선택적 본문 누락 허용·빈 JSON 객체의 필드 누락 INVALID_INPUT_VALUE 테스트도 추가했다. 대상 테스트 15개가 통과했다. 기존 GlobalExceptionHandler의 사용자 변경은 수정하지 않았다. 전체 애플리케이션·DB·Security 통합 검증은 후속 작업이다.
 - 2026-12-03: 사용자 요청으로 GlobalExceptionHandlerTest에 정적 리소스 누락 404 테스트를 추가했다. 별도의 테스트 전용 MVC 설정에 리소스 경로를 등록하고, 실제 ResourceHttpRequestHandler가 NoResourceFoundException을 발생시키며 HTTP 404·URL_NOT_FOUND 공통 응답을 반환하는지 검증한다. 테스트 설정은 @TestConfiguration으로 격리하고 컨텍스트를 종료한다. 운영 코드·의존성은 변경하지 않았다. 최초 classpath 전체 경로 설정은 Spring의 위치 제한으로 실패해 테스트 전용 하위 경로로 수정했으며, 최종적으로 기존 테스트를 포함한 12개가 통과했다. 필수 본문 누락의 명세·구현 차이와 전체 애플리케이션 검증은 남아 있다.
@@ -226,6 +227,7 @@ PNG 파일의 저장소 포함 여부도 확인이 필요하다.
 
 ## 11. 최근 검증 결과
 
+- 2026-12-04: 오류 코드 추가 후 `.\gradlew.bat test --tests com.example.commercepaymentsystem.common.exception.GlobalExceptionHandlerTest` 실행 결과 BUILD SUCCESSFUL, 테스트 18개 통과(실패·오류·건너뜀 0개). 최초 실행은 Gradle 캐시 접근 권한으로 실패했으며 승인 후 재실행했다. 명세의 고유 오류 코드 60개와 enum 60개의 HTTP 상태 일치·중복 부재 및 diff 형식을 검사했다. 전체 테스트·DB·Security 필터·각 도메인 오류 발생 경로는 이번에 검증하지 않았다.
 - 2026-12-03: 성공 응답·다중 필드 검증·정상 본문 테스트 추가 후 `.\gradlew.bat test --tests com.example.commercepaymentsystem.common.exception.GlobalExceptionHandlerTest` 실행 결과 BUILD SUCCESSFUL, 테스트 18개 통과(실패·오류·건너뜀 0개). 최초 실행은 Gradle 캐시 접근 권한으로 실패했으며 승인 후 재실행했다. 전체 테스트·DB·Security 필터·애플리케이션 구동은 이번에 검증하지 않았다.
 - 2026-12-03: 필수 본문 누락 처리 추가 후 `.\gradlew.bat test --tests com.example.commercepaymentsystem.common.exception.GlobalExceptionHandlerTest` 실행 결과 BUILD SUCCESSFUL, 테스트 15개 통과(실패·오류·건너뜀 0개). Gradle 캐시 접근 권한 문제는 승인 후 재실행했다. 새 테스트는 본문 자체 누락·선택적 본문 누락·빈 JSON 객체의 필드 누락을 확인하며 기존 12개 테스트도 통과했다. Optional 인자 제외는 구현했지만 별도 요청 테스트는 이번에 추가하지 않았다. 전체 테스트·DB·Security 필터·애플리케이션 구동은 검증하지 않았다.
 - 2026-12-03: 정적 리소스 404 테스트 추가 후 `.\gradlew.bat test --tests com.example.commercepaymentsystem.common.exception.GlobalExceptionHandlerTest` 최종 실행 결과 BUILD SUCCESSFUL, 테스트 12개 통과(실패·오류·건너뜀 0개). Gradle 캐시 접근은 권한 승인 후 진행했다. 중간 실행에서 발생한 리소스 위치 설정 오류는 테스트 설정을 수정해 해결했다. 전체 테스트·DB·Security 필터·운영 Boot 리소스 설정·애플리케이션 구동은 이번에 검증하지 않았다.
