@@ -49,8 +49,8 @@ class GlobalExceptionHandlerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = standaloneSetup(new TestController())
-                .setControllerAdvice(new GlobalExceptionHandler(), new RequiredRequestBodyAdvice())
+        mockMvc = standaloneSetup(new TestController())  // 요청 받을 테스트용 컨트롤러
+                .setControllerAdvice(new GlobalExceptionHandler(), new RequiredRequestBodyAdvice()) // 예외를 공통 실패응답으로 바꾸는 처리기, 필수 본문 누락 검사하는 Advice 등록
                 .build();
     }
 
