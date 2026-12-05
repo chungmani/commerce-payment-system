@@ -119,6 +119,8 @@ Java, Spring Boot, Gradle의 실제 버전은 build.gradle과 Gradle Wrapper를 
 
 ## 6. 완료한 작업
 
+- 2026-12-05: 사용자 요청으로 MemberService의 UTF-8 72바이트 초과 검사에 BCrypt 입력 제한을 설명하는 한 줄 주석을 추가했다. 동작 코드는 변경하지 않았고 diff 형식만 검사했다. 빌드·테스트는 실행하지 않았다.
+- 2026-12-05: 사용자 요청으로 PasswordEncoderConfig의 Bean 등록 메서드에 BCrypt 단방향 해시 인코더의 역할을 설명하는 한 줄 주석을 추가했다. 동작 코드는 변경하지 않았고 diff 형식만 검사했다. 빌드·테스트는 실행하지 않았다.
 - 2026-12-04: 사용자 요청으로 API_SPEC.md 전체의 오류 코드를 ErrorCode에 반영했다. 기존 11개 코드의 이름·HTTP 상태·메시지는 유지하고 누락된 49개에 사용자용 메시지를 추가해 총 60개로 구성했다. 인증·상품·장바구니·포인트·주문·결제·환불·웹훅 및 V2 결제 수단·구독 코드를 포함한다. 명세의 코드·HTTP 상태 조합과 대조해 누락·불일치·중복이 없음을 확인했고 기존 GlobalExceptionHandlerTest 18개가 통과했다. 코드 정의 추가이며 각 업무에서 예외를 발생시키는 처리나 Security·DB 제약 예외 매핑을 구현한 것은 아니다. API 명세와 업무 정책은 변경하지 않았다.
 - 2026-12-03: 사용자 요청으로 GlobalExceptionHandlerTest에 성공 응답 JSON 구조, 여러 필드의 검증 실패, 정상 요청 본문 전달 테스트 3개를 추가했다. 성공 응답의 success=true·data·timestamp 및 error 부재, 이름·이메일 오류의 field/reason 쌍이 순서와 관계없이 모두 반환되고 거부된 이메일 원문이 노출되지 않는지, RequiredRequestBodyAdvice를 거쳐 정상 본문이 DTO로 변환·전달되는지를 확인했다. 테스트 전용 DTO·경로만 추가했으며 운영 코드·의존성은 변경하지 않았다. 기존 테스트를 포함한 18개가 통과했다. 전체 애플리케이션·DB·Security 통합 검증과 Optional 본문 요청 테스트는 별도 후속 범위다.
 - 2026-12-03: 사용자 승인 후 필수 본문 누락 테스트와 RequiredRequestBodyAdvice를 추가했다. Spring의 RequestBodyAdviceAdapter를 사용해 필수 @RequestBody가 비어 있으면 BusinessException(MISSING_REQUEST_VALUE)을 발생시키고 기존 전역 처리기로 HTTP 400 공통 응답을 만든다. required=false 및 Optional 등 선택적 인자는 제외한다. 기존 JSON 문법 오류의 INVALID_REQUEST_BODY 처리를 유지하고, 선택적 본문 누락 허용·빈 JSON 객체의 필드 누락 INVALID_INPUT_VALUE 테스트도 추가했다. 대상 테스트 15개가 통과했다. 기존 GlobalExceptionHandler의 사용자 변경은 수정하지 않았다. 전체 애플리케이션·DB·Security 통합 검증은 후속 작업이다.
